@@ -2,19 +2,38 @@
    ORDER CUSTOMIZATION — change values in this section only
    ========================================================= */
 
+const CARD_DATA_VERSION = 40401;
+const PREVIEW_STORAGE_KEY = "parentsThankYouCardPreviewV40401";
+
+const defaultCustomization = {
+  v: CARD_DATA_VERSION,
+  lf: "Love",
+  bf: "Support",
+  rf: "Guidance",
+  msg: "Because of you, I found the courage to become who I am.",
+  from: "Emily"
+};
+
+const demoCustomization = {
+  v: CARD_DATA_VERSION,
+  lf: "Love",
+  bf: "Support",
+  rf: "Guidance",
+  msg: "Because of you,\nI found the courage\nto become who I am.",
+  from: "Emily"
+};
+
+const customization = loadCustomization();
+
 const cardData = {
   // Change this for each order. Examples: "Emily" or "Emily & Michael"
-  signatureName: "Emily",
+  signatureName: customization.from,
 
   // Local music file (keep it inside the assets folder).
   musicFile: "assets/music.mp3",
 
   // Scene 4 message. Each array item appears on its own line.
-  scene4Text: [
-    "Because of you,",
-    "I found the courage",
-    "to become who I am."
-  ],
+  scene4Text: customization.msg,
 
   // Timing values are in milliseconds.
   timing: {
@@ -80,6 +99,69 @@ let scene4TextTimer;
 let scene4FallbackTimer;
 let scene3ImageTimer;
 
+function countCharacters(value) {
+  return Array.from(value).length;
+}
+
+function validateCustomization(value) {
+  if (!value || typeof value !== "object" || value.v !== CARD_DATA_VERSION) return null;
+
+  const fields = ["lf", "bf", "rf", "msg", "from"];
+  if (fields.some((field) => typeof value[field] !== "string")) return null;
+
+  const normalized = {
+    v: CARD_DATA_VERSION,
+    lf: value.lf.trim(),
+    bf: value.bf.trim(),
+    rf: value.rf.trim(),
+    msg: value.msg.replace(/\r\n?/g, "\n").trim(),
+    from: value.from.trim()
+  };
+
+  if (
+    countCharacters(normalized.lf) > 12 ||
+    countCharacters(normalized.bf) > 12 ||
+    countCharacters(normalized.rf) > 12 ||
+    countCharacters(normalized.msg) > 120 ||
+    countCharacters(normalized.from) > 40 ||
+    !normalized.msg ||
+    !normalized.from
+  ) {
+    return null;
+  }
+
+  return normalized;
+}
+
+function decodeBase64Url(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+  const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function loadCustomization() {
+  try {
+    if (document.body.dataset.cardMode === "demo") {
+      return { ...demoCustomization };
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    let serialized = null;
+
+    if (params.get("preview") === "1") {
+      serialized = window.sessionStorage.getItem(PREVIEW_STORAGE_KEY);
+    } else if (window.location.hash.startsWith("#d=")) {
+      serialized = decodeBase64Url(window.location.hash.slice(3));
+    }
+
+    if (!serialized) return { ...defaultCustomization };
+    return validateCustomization(JSON.parse(serialized)) || { ...defaultCustomization };
+  } catch (error) {
+    return { ...defaultCustomization };
+  }
+}
+
 initializeCard();
 
 function initializeCard() {
@@ -110,13 +192,19 @@ function initializeCard() {
   signature.textContent = cardData.signatureName;
   fitSignatureText();
 
-  scene4Message.replaceChildren(
-    ...cardData.scene4Text.map((line) => {
-      const lineElement = document.createElement("span");
-      lineElement.textContent = line;
-      return lineElement;
-    })
-  );
+  const flowerWords = {
+    left: customization.lf,
+    bottom: customization.bf,
+    right: customization.rf
+  };
+  buds.forEach((bud) => {
+    const word = flowerWords[bud.dataset.flower];
+    bud.dataset.word = word;
+    bud.querySelector(".bud-word").textContent = word;
+  });
+
+  scene4Message.textContent = cardData.scene4Text;
+  fitScene4Text();
 
   // Whole-scene tap controls.
   scenes.forEach((scene) => {
@@ -141,6 +229,7 @@ function initializeCard() {
   });
 
   window.addEventListener("resize", fitSignatureText);
+  window.addEventListener("resize", fitScene4Text);
 }
 
 async function startMusicFromUserGesture() {
@@ -227,7 +316,10 @@ function revealBudMessage(event) {
   bud.setAttribute("aria-pressed", "true");
   revealedBudCount += 1;
   updateScene3StateImage();
-  liveStatus.textContent = `${bud.dataset.word} revealed. ${revealedBudCount} of 3.`;
+  const revealedMessage = bud.dataset.word
+    ? `${bud.dataset.word} revealed.`
+    : "Flower revealed.";
+  liveStatus.textContent = `${revealedMessage} ${revealedBudCount} of 3.`;
 
   if (revealedBudCount === buds.length) {
     window.setTimeout(() => {
@@ -359,5 +451,23 @@ function fitSignatureText() {
   while (signature.scrollWidth > signature.clientWidth && size > minimumSize) {
     size -= 1;
     signature.style.fontSize = `${size}px`;
+  }
+}
+
+function fitScene4Text() {
+  const cardWidth = document.getElementById("card").clientWidth;
+  const maximumSize = Math.min(42, cardWidth * 0.078);
+  const minimumSize = 18;
+  let size = maximumSize;
+
+  scene4Message.style.fontSize = `${size}px`;
+
+  while (
+    (scene4Message.scrollHeight > scene4Message.clientHeight ||
+      scene4Message.scrollWidth > scene4Message.clientWidth) &&
+    size > minimumSize
+  ) {
+    size -= 1;
+    scene4Message.style.fontSize = `${size}px`;
   }
 }

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5ead8">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Customize Your Thank-You Card</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="customize-page">
+  <main class="customize-container">
+    <form id="customizeForm" class="customize-panel" novalidate>
+      <h1>Customize Your Card</h1>
+      <p class="customize-intro">
+        Personalize the three flower words, your message, and your signature.
+        You can preview the complete card before creating your gift link.
+      </p>
+      <p class="flower-instruction">Choose a short word to appear when each flower blooms.</p>
+
+      <div class="customize-field">
+        <div class="customize-label-row">
+          <label for="leftFlower">Left Flower Word <span class="field-note">(optional)</span></label>
+          <span id="leftFlowerCount" class="character-count">4 / 12</span>
+        </div>
+        <input id="leftFlower" name="leftFlower" type="text" maxlength="12" value="Love"
+               aria-describedby="leftFlowerError leftFlowerCount">
+        <p id="leftFlowerError" class="field-error" aria-live="polite"></p>
+      </div>
+
+      <div class="customize-field">
+        <div class="customize-label-row">
+          <label for="bottomFlower">Bottom Flower Word <span class="field-note">(optional)</span></label>
+          <span id="bottomFlowerCount" class="character-count">7 / 12</span>
+        </div>
+        <input id="bottomFlower" name="bottomFlower" type="text" maxlength="12" value="Support"
+               aria-describedby="bottomFlowerError bottomFlowerCount">
+        <p id="bottomFlowerError" class="field-error" aria-live="polite"></p>
+      </div>
+
+      <div class="customize-field">
+        <div class="customize-label-row">
+          <label for="rightFlower">Right Flower Word <span class="field-note">(optional)</span></label>
+          <span id="rightFlowerCount" class="character-count">8 / 12</span>
+        </div>
+        <input id="rightFlower" name="rightFlower" type="text" maxlength="12" value="Guidance"
+               aria-describedby="rightFlowerError rightFlowerCount">
+        <p id="rightFlowerError" class="field-error" aria-live="polite"></p>
+      </div>
+
+      <div class="customize-field">
+        <div class="customize-label-row">
+          <label for="message">Your Message</label>
+          <span id="messageCount" class="character-count">55 / 120</span>
+        </div>
+        <textarea id="message" name="message" maxlength="120" required
+                  aria-describedby="messageError messageCount">Because of you,
+I found the courage
+to become who I am.</textarea>
+        <p id="messageError" class="field-error" aria-live="polite"></p>
+      </div>
+
+      <div class="customize-field">
+        <div class="customize-label-row">
+          <label for="fromName">From</label>
+          <span id="fromNameCount" class="character-count">5 / 40</span>
+        </div>
+        <input id="fromName" name="fromName" type="text" maxlength="40" value="Emily" required
+               aria-describedby="fromNameError fromNameCount">
+        <p id="fromNameError" class="field-error" aria-live="polite"></p>
+      </div>
+
+      <section class="text-preview" aria-labelledby="previewHeading">
+        <h2 id="previewHeading">Your Customization Preview</h2>
+        <p class="preview-row"><strong>Flowers:</strong> <span id="flowerPreview"></span></p>
+        <p class="preview-row"><strong>Message:</strong></p>
+        <p id="messagePreview" class="preview-row preview-message"></p>
+        <p class="preview-row"><strong>From:</strong> <span id="fromPreview"></span></p>
+      </section>
+
+      <div class="customize-actions">
+        <button id="cardPreviewButton" class="customize-action" type="button">Preview Full Card</button>
+        <button id="generateButton" class="customize-action" type="button">Generate Gift URL</button>
+        <button id="resetButton" class="customize-action secondary" type="button">Reset</button>
+      </div>
+
+      <section id="urlResult" class="url-result" aria-labelledby="urlHeading" hidden>
+        <h2 id="urlHeading">Your Gift URL</h2>
+        <textarea id="generatedUrl" class="generated-url" readonly aria-label="Generated gift URL"></textarea>
+        <div class="url-actions">
+          <button id="copyButton" class="customize-action secondary" type="button">Copy URL</button>
+        </div>
+      </section>
+
+      <p id="formStatus" class="form-status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DATA_VERSION = 40401;
+      const PREVIEW_STORAGE_KEY = "parentsThankYouCardPreviewV40401";
+      const defaults = {
+        v: DATA_VERSION,
+        lf: "Love",
+        bf: "Support",
+        rf: "Guidance",
+        msg: "Because of you,\nI found the courage\nto become who I am.",
+        from: "Emily"
+      };
+
+      const fields = {
+        lf: document.getElementById("leftFlower"),
+        bf: document.getElementById("bottomFlower"),
+        rf: document.getElementById("rightFlower"),
+        msg: document.getElementById("message"),
+        from: document.getElementById("fromName")
+      };
+      const limits = { lf: 12, bf: 12, rf: 12, msg: 120, from: 40 };
+      const countElements = {
+        lf: document.getElementById("leftFlowerCount"),
+        bf: document.getElementById("bottomFlowerCount"),
+        rf: document.getElementById("rightFlowerCount"),
+        msg: document.getElementById("messageCount"),
+        from: document.getElementById("fromNameCount")
+      };
+      const errorElements = {
+        lf: document.getElementById("leftFlowerError"),
+        bf: document.getElementById("bottomFlowerError"),
+        rf: document.getElementById("rightFlowerError"),
+        msg: document.getElementById("messageError"),
+        from: document.getElementById("fromNameError")
+      };
+      const formStatus = document.getElementById("formStatus");
+      const urlResult = document.getElementById("urlResult");
+      const generatedUrl = document.getElementById("generatedUrl");
+
+      function countCharacters(value) {
+        return Array.from(value).length;
+      }
+
+      function readData() {
+        return {
+          v: DATA_VERSION,
+          lf: fields.lf.value.trim(),
+          bf: fields.bf.value.trim(),
+          rf: fields.rf.value.trim(),
+          msg: fields.msg.value.replace(/\r\n?/g, "\n").trim(),
+          from: fields.from.value.trim()
+        };
+      }
+
+      function validate() {
+        const data = readData();
+        let valid = true;
+
+        Object.keys(fields).forEach((key) => {
+          const length = countCharacters(data[key]);
+          let message = "";
+
+          if ((key === "msg" || key === "from") && !data[key]) {
+            message = key === "msg" ? "Please enter your message." : "Please enter your name.";
+          } else if (length > limits[key]) {
+            message = `Please use ${limits[key]} characters or fewer.`;
+          }
+
+          errorElements[key].textContent = message;
+          fields[key].setAttribute("aria-invalid", String(Boolean(message)));
+          if (message) valid = false;
+        });
+
+        return valid ? data : null;
+      }
+
+      function updatePreview() {
+        const data = readData();
+
+        Object.keys(fields).forEach((key) => {
+          countElements[key].textContent = `${countCharacters(fields[key].value)} / ${limits[key]}`;
+        });
+
+        const flowerValues = [data.lf, data.bf, data.rf].map((value) => value || "—");
+        document.getElementById("flowerPreview").textContent = flowerValues.join(" · ");
+        document.getElementById("messagePreview").textContent = data.msg || "Your message will appear here.";
+        document.getElementById("fromPreview").textContent = data.from || "Your name will appear here.";
+        urlResult.hidden = true;
+        generatedUrl.value = "";
+        formStatus.textContent = "";
+      }
+
+      function encodeBase64Url(value) {
+        const bytes = new TextEncoder().encode(value);
+        let binary = "";
+        bytes.forEach((byte) => {
+          binary += String.fromCharCode(byte);
+        });
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      }
+
+      function buildGiftUrl(data) {
+        const url = new URL("../index.html", window.location.href);
+        url.search = "";
+        url.hash = `d=${encodeBase64Url(JSON.stringify(data))}`;
+        return url.href;
+      }
+
+      Object.values(fields).forEach((field) => {
+        field.addEventListener("input", updatePreview);
+      });
+
+      document.getElementById("cardPreviewButton").addEventListener("click", () => {
+        const data = validate();
+        if (!data) {
+          formStatus.textContent = "Please fix the highlighted fields before previewing your card.";
+          return;
+        }
+
+        try {
+          window.sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(data));
+          window.location.href = "../index.html?preview=1";
+        } catch (error) {
+          formStatus.textContent = "The preview could not be opened in this browser. Please try again.";
+        }
+      });
+
+      document.getElementById("generateButton").addEventListener("click", () => {
+        const data = validate();
+        if (!data) {
+          urlResult.hidden = true;
+          generatedUrl.value = "";
+          formStatus.textContent = "Please fix the highlighted fields before generating your gift URL.";
+          return;
+        }
+
+        generatedUrl.value = buildGiftUrl(data);
+        urlResult.hidden = false;
+        formStatus.textContent = "Your gift URL is ready.";
+        generatedUrl.focus();
+        generatedUrl.select();
+      });
+
+      document.getElementById("copyButton").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(generatedUrl.value);
+          formStatus.textContent = "Gift URL copied.";
+        } catch (error) {
+          generatedUrl.focus();
+          generatedUrl.select();
+          formStatus.textContent = "Select the URL above and copy it manually.";
+        }
+      });
+
+      document.getElementById("resetButton").addEventListener("click", () => {
+        fields.lf.value = defaults.lf;
+        fields.bf.value = defaults.bf;
+        fields.rf.value = defaults.rf;
+        fields.msg.value = defaults.msg;
+        fields.from.value = defaults.from;
+        Object.keys(fields).forEach((key) => {
+          fields[key].setAttribute("aria-invalid", "false");
+          errorElements[key].textContent = "";
+        });
+        urlResult.hidden = true;
+        generatedUrl.value = "";
+        updatePreview();
+        formStatus.textContent = "The sample text has been restored.";
+      });
+
+      updatePreview();
+    })();
+  </script>
+</body>
+</html>
